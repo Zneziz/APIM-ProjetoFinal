@@ -1,6 +1,6 @@
 # Projeto LMS — Cursos de Ciências Exatas (APIs e Microsserviços)
 
-Implementação da **Fase 4 (Monólito Modular)** do **Sistema de Gestão de Aprendizagem (LMS) para Ciências Exatas** em **Java 17 + Spring Boot 3.4.3 + Maven + PostgreSQL**, preparada para a extração do microsserviço **Execução de Avaliações** na Fase 5.
+Implementação da **Fase 5 (Extração de Microsserviço)** do **Sistema de Gestão de Aprendizagem (LMS) para Ciências Exatas** em **Java 17 + Spring Boot 3.4.3 + Maven + PostgreSQL**, evoluído a partir do **Monólito Modular** (tag `monolito-modular`) para uma arquitetura distribuída com o microsserviço **`execucao-avaliacoes-service`** integrado via **Spring `RestClient` + Camada Anticorrupção (ACL)**.
 
 ---
 
@@ -8,53 +8,83 @@ Implementação da **Fase 4 (Monólito Modular)** do **Sistema de Gestão de Apr
 
 ```text
 projeto-lms-curso-exatas/
-├── monolito/                  # Aplicação Spring Boot (Monólito Modular — Fase 4)
+├── monolito/                            # Monólito Modular (:8080) — integra via RestClient + ACL
 │   ├── src/main/java/br/edu/ifsp/lms/
-│   │   ├── config/            # OpenAPI e GlobalExceptionHandler
-│   │   ├── gestaoacademica/   # Gestão Acadêmica e Identidade (Dummy + Port)
-│   │   ├── curadoria/         # Autoria e Curadoria (Publicação/Gabarito real + Dummy)
-│   │   ├── execucao/          # Execução de Avaliações (Clean Architecture — alvo Fase 5)
-│   │   ├── correcao/          # Correção e Recomendação (Correção real + Dummy)
-│   │   └── analytics/         # Analytics e Telemetria (Dummy)
-│   ├── src/test/java/br/edu/ifsp/lms/
+│   │   ├── config/                      # OpenAPI e GlobalExceptionHandler
+│   │   ├── gestaoacademica/             # Gestão Acadêmica e Identidade (Dummy + Port)
+│   │   ├── curadoria/                   # Autoria e Curadoria (Publicação/Gabarito real + Dummy)
+│   │   ├── execucao/
+│   │   │   ├── api/                     # Contrato público ExecucaoAvaliacaoPort + DTOs internos
+│   │   │   └── infrastructure/client/   # ExecucaoAvaliacaoHttpClient (RestClient) + ExecucaoAclMapper (ACL)
+│   │   ├── correcao/                    # Correção e Recomendação (Correção real + Dummy)
+│   │   └── analytics/                   # Analytics e Telemetria (Dummy)
+│   ├── Dockerfile
+│   └── pom.xml
+├── execucao-avaliacoes-service/         # Microsserviço Extraído (:8081) — Clean Architecture
+│   ├── src/main/java/br/edu/ifsp/lms/
+│   │   ├── config/                      # OpenAPI e GlobalExceptionHandler
+│   │   └── execucao/                    # api, domain, application e infrastructure (JPA/Web)
 │   ├── Dockerfile
 │   └── pom.xml
 ├── docs/
-│   ├── GUIA_EQUIPE.md         # Divisão paralela da equipe + checklist Fase 5 e Fase 6
-│   └── BASE_TDD.md            # Referência técnica e contratos para o TDD final
-└── docker-compose.yml         # PostgreSQL do monólito + container Spring Boot (+ template Fase 5)
+│   ├── GUIA_EQUIPE.md                   # Divisão de trabalho e mapa da extração
+│   └── BASE_TDD.md                      # Base técnica, diagramas Mermaid e contratos
+└── docker-compose.yml                   # 4 containers: postgres-monolito, postgres-execucao, execucao-service e monolito
 ```
+
+> **Histórico Git:** a tag **`monolito-modular`** preserva o estado da Fase 4 (antes da extração) e a branch **`projeto-final`** contém a arquitetura distribuída da Fase 5.
 
 ---
 
-## Como Subir e Testar o Projeto
+## Como Subir os Dois Projetos
 
-### 1. Subir PostgreSQL + Monólito via Docker Compose
+### Opção 1 — Subir tudo via Docker Compose (Recomendado)
 
 ```bash
 docker compose up --build -d
 ```
 
-- API: `http://localhost:8080`
-- Swagger UI: `http://localhost:8080/swagger-ui.html`
-- OpenAPI JSON: `http://localhost:8080/v3/api-docs`
+Serviços expostos:
+- **Monólito Modular:** `http://localhost:8080` | Swagger UI: `http://localhost:8080/swagger-ui.html`
+- **Microsserviço Execução de Avaliações:** `http://localhost:8081` | Swagger UI: `http://localhost:8081/swagger-ui.html`
+- **PostgreSQL do Monólito (`lms_monolito`):** `localhost:5432`
+- **PostgreSQL da Execução (`lms_execucao`):** `localhost:5433`
 
-### 2. Rodar Testes e Verificação JaCoCo (sem precisar de banco externo)
+### Opção 2 — Rodar os projetos localmente via Maven (com os bancos do Compose)
 
 ```bash
-mvn -f monolito/pom.xml clean verify
-```
+# 1. Subir apenas os dois bancos PostgreSQL isolados
+docker compose up -d postgres-monolito postgres-execucao
 
-Resultado verificado após a implementação final:
-- **17 testes automatizados passando** (`0` falhas, `0` erros, `0` pulados), cobrindo domínio, casos de uso, `@WebMvcTest`, serviços de integração e fronteiras entre módulos.
-- **Cobertura JaCoCo (`execucao.domain` + `execucao.application`):** **89,53%** das linhas (`248 / 277`), acima do mínimo de 70% configurado no `pom.xml`.
+# 2. Subir o microsserviço de execução (porta 8081)
+mvn -f execucao-avaliacoes-service/pom.xml spring-boot:run
+
+# 3. Em outro terminal, subir o monólito apontando para o microsserviço (porta 8080)
+EXECUCAO_SERVICE_URL=http://localhost:8081 mvn -f monolito/pom.xml spring-boot:run
+```
 
 ---
 
-## Fluxo Ponta a Ponta (`curl`)
+## Rodar Testes Automatizados e Verificação JaCoCo (sem banco externo)
 
 ```bash
-# 1. Publicar simulado via Curadoria (propaga automaticamente para Execução)
+mvn -f execucao-avaliacoes-service/pom.xml clean verify
+mvn -f monolito/pom.xml clean verify
+```
+
+Resultados verificados na Fase 5:
+- **`execucao-avaliacoes-service`:** **9 testes passando** (`0` falhas), cobertura JaCoCo de **89,53%** (`248/277` linhas) em `execucao.domain` + `execucao.application` + validação da Regra de Dependência (`CleanArchitectureRuleTest`).
+- **`monolito`:** **14 testes passando** (`0` falhas), cobertura JaCoCo de **86,62%** (`259/299` linhas) em `curadoria.service`, `correcao.service` e `execucao.infrastructure.client` (incluindo testes HTTP/ACL com `MockRestServiceServer` e verificação de fronteiras em `ModuleBoundaryArchitectureTest`).
+
+---
+
+## Fluxo Distribuído Ponta a Ponta (`curl`)
+
+> Note que as etapas de **Curadoria** e **Correção** rodam no **Monólito (`:8080`)**, que chama automaticamente o **Microsserviço de Execução (`:8081`)** via HTTP (`RestClient` + ACL), enquanto a realização da prova pelo aluno ocorre diretamente no **Microsserviço (`:8081`)**.
+
+```bash
+# 1. [MONÓLITO :8080 -> HTTP POST :8081] Publicar simulado via Curadoria
+#    (Persiste gabarito no postgres-monolito e propaga simulado sem gabarito ao execucao-avaliacoes-service)
 curl -X POST http://localhost:8080/api/curadoria/simulados \
   -H "Content-Type: application/json" \
   -d '{
@@ -84,35 +114,52 @@ curl -X POST http://localhost:8080/api/curadoria/simulados \
     ]
   }'
 
-# 2. Iniciar tentativa do aluno (substitua SIMULADO_ID)
-curl -X POST http://localhost:8080/api/execucao/simulados/SIMULADO_ID/tentativas \
+# 2. [MICROSSERVIÇO :8081] Iniciar tentativa do aluno (substitua SIMULADO_ID)
+curl -X POST http://localhost:8081/api/execucao/simulados/SIMULADO_ID/tentativas \
   -H "Content-Type: application/json" \
   -d '{ "alunoId": "55555555-5555-5555-5555-555555555501" }'
 
-# 3. Salvar resposta de uma questão (substitua TENTATIVA_ID, QUESTAO_1_ID e ALT_CORRETA_1_ID)
-curl -X PUT http://localhost:8080/api/execucao/tentativas/TENTATIVA_ID/respostas \
+# 3. [MICROSSERVIÇO :8081] Salvar resposta de uma questão (substitua TENTATIVA_ID, QUESTAO_1_ID e ALT_CORRETA_1_ID)
+curl -X PUT http://localhost:8081/api/execucao/tentativas/TENTATIVA_ID/respostas \
   -H "Content-Type: application/json" \
   -d '{ "respostas": { "QUESTAO_1_ID": "ALT_CORRETA_1_ID" } }'
 
-# 4. Submeter sem confirmar questões em branco (retorna HTTP 422 com contagem)
-curl -X POST http://localhost:8080/api/execucao/tentativas/TENTATIVA_ID/submeter \
+# 4. [MICROSSERVIÇO :8081] Submeter sem confirmar questões em branco (retorna HTTP 422 com contagem)
+curl -X POST http://localhost:8081/api/execucao/tentativas/TENTATIVA_ID/submeter \
   -H "Content-Type: application/json" \
   -d '{ "confirmarComQuestoesEmBranco": false }'
 
-# 5. Submeter confirmando questões em branco (retorna HTTP 200 SUBMETIDA)
-curl -X POST http://localhost:8080/api/execucao/tentativas/TENTATIVA_ID/submeter \
+# 5. [MICROSSERVIÇO :8081] Submeter confirmando questões em branco (retorna HTTP 200 SUBMETIDA)
+curl -X POST http://localhost:8081/api/execucao/tentativas/TENTATIVA_ID/submeter \
   -H "Content-Type: application/json" \
   -d '{ "confirmarComQuestoesEmBranco": true }'
 
-# 6. Corrigir tentativa via Correção (retorna nota ponderada, feedback e tagsParaRevisao)
+# 6. [MONÓLITO :8080 -> HTTP GET :8081] Corrigir tentativa via Correção
+#    (Busca tentativa submetida no execucao-avaliacoes-service via RestClient/ACL, cruza com gabarito local e retorna nota/feedback)
 curl -X POST http://localhost:8080/api/correcao/tentativas/TENTATIVA_ID/corrigir
 ```
 
 ---
 
-## Status Atual da Construção
+## Simulação de Falha — Acoplamento Síncrono (Fase 6)
 
-- [x] **Passo 1:** Estrutura Maven, Docker Compose com PostgreSQL e documentação inicial
-- [x] **Passo 2:** Módulo `execucao` em Clean Architecture (Domínio, Casos de Uso, JPA, REST e Fachada pública)
-- [x] **Passo 3:** Fluxos de integração (`curadoria` → `execucao` e `correcao` → `execucao`) e módulos Dummy (`gestaoacademica`, `analytics`)
-- [x] **Passo 4:** Testes automatizados sem banco, teste de fronteiras modulares e verificação JaCoCo (89,53%)
+Para reproduzir o cenário de indisponibilidade do microsserviço:
+
+```bash
+# Derrubar apenas o microsserviço de execução
+docker compose stop execucao-avaliacoes-service
+
+# Disparar correção no monólito (retorna HTTP 503 SERVICO_EXECUCAO_INDISPONIVEL)
+curl -i -w "\nTempo total: %{time_total}s\n" \
+  -X POST http://localhost:8080/api/correcao/tentativas/TENTATIVA_ID/corrigir
+
+# Religar o microsserviço após o teste
+docker compose start execucao-avaliacoes-service
+```
+
+---
+
+## Status da Construção
+
+- [x] **Fase 4 (tag `monolito-modular`):** Monólito Modular com 5 Bounded Contexts, Clean Architecture em `execucao`, fronteiras testadas e JaCoCo > 70%
+- [x] **Fase 5 (branch `projeto-final`):** Microsserviço `execucao-avaliacoes-service` extraído (:8081) com banco PostgreSQL dedicado (:5433), refatoração do monólito (:8080) com `RestClient` + ACL e fluxo distribuído validado ponta a ponta

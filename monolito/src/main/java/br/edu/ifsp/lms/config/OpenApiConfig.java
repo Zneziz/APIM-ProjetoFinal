@@ -13,11 +13,11 @@ public class OpenApiConfig {
     public OpenAPI lmsOpenAPI() {
         return new OpenAPI()
                 .info(new Info()
-                        .title("LMS Ciências Exatas — Monólito Modular API")
+                        .title("LMS Ciências Exatas — Monólito Modular API (Fase 5)")
                         .version("v1")
-                        .description("API do Monólito Modular (Fase 4) organizado por Bounded Contexts: "
-                                + "Gestão Acadêmica (Dummy), Curadoria, Execução de Avaliações (Clean Architecture), "
-                                + "Correção e Analytics (Dummy).")
+                        .description("API do Monólito Modular após a extração do microsserviço Execução de Avaliações: "
+                                + "Gestão Acadêmica (Dummy), Curadoria, Correção (integrados via RestClient/ACL ao "
+                                + "execucao-avaliacoes-service) e Analytics (Dummy).")
                         .contact(new Contact().name("Equipe LMS Exatas — IFSP Guarulhos")));
     }
 }

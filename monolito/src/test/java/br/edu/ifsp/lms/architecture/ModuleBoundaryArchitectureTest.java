@@ -17,27 +17,15 @@ class ModuleBoundaryArchitectureTest {
     );
 
     @Test
-    void execucaoDomainEApplicationNaoDevemImportarSpringOuJpa() throws IOException {
-        List<String> violacoes = new ArrayList<>();
-
-        try (Stream<Path> files = Files.walk(SOURCE_ROOT.resolve("execucao"))) {
-            for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
-                String normalized = file.toString().replace('\\', '/');
-                if (!normalized.contains("/execucao/domain/") && !normalized.contains("/execucao/application/")) {
-                    continue;
-                }
-                for (String line : Files.readAllLines(file)) {
-                    String trimmed = line.trim();
-                    if (trimmed.startsWith("import org.springframework.")
-                            || trimmed.startsWith("import jakarta.persistence.")
-                            || trimmed.startsWith("import javax.persistence.")) {
-                        violacoes.add(normalized + " -> " + trimmed);
-                    }
-                }
-            }
-        }
-
-        assertThat(violacoes).isEmpty();
+    void monolitoNaoDeveMaisConterImplementacaoLocalDoModuloExecucao() {
+        Path execucaoRoot = SOURCE_ROOT.resolve("execucao");
+        assertThat(Files.exists(execucaoRoot.resolve("api/ExecucaoAvaliacaoPort.java"))).isTrue();
+        assertThat(Files.exists(execucaoRoot.resolve("infrastructure/client/ExecucaoAvaliacaoHttpClient.java"))).isTrue();
+        assertThat(Files.exists(execucaoRoot.resolve("domain"))).isFalse();
+        assertThat(Files.exists(execucaoRoot.resolve("application"))).isFalse();
+        assertThat(Files.exists(execucaoRoot.resolve("infrastructure/persistence"))).isFalse();
+        assertThat(Files.exists(execucaoRoot.resolve("infrastructure/web"))).isFalse();
+        assertThat(Files.exists(execucaoRoot.resolve("infrastructure/api"))).isFalse();
     }
 
     @Test

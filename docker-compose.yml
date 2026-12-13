@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: ${DB_USER:-lms}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-lms123}
     ports:
-      - "5432:5432"
+      - "${MONOLITO_DB_PORT:-5432}:5432"
     volumes:
       - pg_monolito_data:/var/lib/postgresql/data
     healthcheck:
@@ -15,6 +15,41 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  postgres-execucao:
+    image: postgres:16-alpine
+    container_name: lms-postgres-execucao
+    environment:
+      POSTGRES_DB: ${EXECUCAO_DB_NAME:-lms_execucao}
+      POSTGRES_USER: ${DB_USER:-lms}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-lms123}
+    ports:
+      - "${EXECUCAO_DB_PORT:-5433}:5432"
+    volumes:
+      - pg_execucao_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-lms} -d ${EXECUCAO_DB_NAME:-lms_execucao}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  execucao-avaliacoes-service:
+    build:
+      context: ./execucao-avaliacoes-service
+      dockerfile: Dockerfile
+    container_name: lms-execucao-service
+    depends_on:
+      postgres-execucao:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: 8081
+      DB_HOST: postgres-execucao
+      DB_PORT: 5432
+      DB_NAME: ${EXECUCAO_DB_NAME:-lms_execucao}
+      DB_USER: ${DB_USER:-lms}
+      DB_PASSWORD: ${DB_PASSWORD:-lms123}
+    ports:
+      - "8081:8081"
 
   monolito:
     build:
@@ -24,6 +59,8 @@ services:
     depends_on:
       postgres-monolito:
         condition: service_healthy
+      execucao-avaliacoes-service:
+        condition: service_started
     environment:
       SERVER_PORT: 8080
       DB_HOST: postgres-monolito
@@ -31,55 +68,10 @@ services:
       DB_NAME: ${DB_NAME:-lms_monolito}
       DB_USER: ${DB_USER:-lms}
       DB_PASSWORD: ${DB_PASSWORD:-lms123}
+      EXECUCAO_SERVICE_URL: http://execucao-avaliacoes-service:8081
     ports:
       - "8080:8080"
 
 volumes:
   pg_monolito_data:
-
-# ==============================================================================
-# TEMPLATE PARA A FASE 5 (Extração do Microsserviço Execução de Avaliações)
-# Quando a Frente A criar ./execucao-avaliacoes-service, descomentar e ajustar:
-# ==============================================================================
-#  postgres-execucao:
-#    image: postgres:16-alpine
-#    container_name: lms-postgres-execucao
-#    environment:
-#      POSTGRES_DB: lms_execucao
-#      POSTGRES_USER: lms
-#      POSTGRES_PASSWORD: lms123
-#    ports:
-#      - "5433:5432"
-#    volumes:
-#      - pg_execucao_data:/var/lib/postgresql/data
-#    healthcheck:
-#      test: ["CMD-SHELL", "pg_isready -U lms -d lms_execucao"]
-#      interval: 5s
-#      timeout: 5s
-#      retries: 10
-#
-#  execucao-avaliacoes-service:
-#    build:
-#      context: ./execucao-avaliacoes-service
-#      dockerfile: Dockerfile
-#    container_name: lms-execucao-service
-#    depends_on:
-#      postgres-execucao:
-#        condition: service_healthy
-#    environment:
-#      SERVER_PORT: 8081
-#      DB_HOST: postgres-execucao
-#      DB_PORT: 5432
-#      DB_NAME: lms_execucao
-#      DB_USER: lms
-#      DB_PASSWORD: lms123
-#    ports:
-#      - "8081:8081"
-#
-# E adicionar em `monolito.environment`:
-#      EXECUCAO_SERVICE_URL: http://execucao-avaliacoes-service:8081
-# E em `monolito.depends_on`:
-#      execucao-avaliacoes-service:
-#        condition: service_started
-# E em `volumes:`:
-#  pg_execucao_data:
+  pg_execucao_data:

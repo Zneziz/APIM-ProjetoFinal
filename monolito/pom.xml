@@ -15,7 +15,7 @@
     <artifactId>monolito</artifactId>
     <version>0.1.0-SNAPSHOT</version>
     <name>monolito</name>
-    <description>LMS para Cursos de Ciências Exatas - Monólito Modular (Fase 4)</description>
+    <description>LMS para Cursos de Ciências Exatas - Monólito Modular integrado ao Microsserviço de Execução (Fase 5)</description>
 
     <properties>
         <java.version>17</java.version>
@@ -95,8 +95,9 @@
                         </goals>
                         <configuration>
                             <includes>
-                                <include>br/edu/ifsp/lms/execucao/domain/**</include>
-                                <include>br/edu/ifsp/lms/execucao/application/**</include>
+                                <include>br/edu/ifsp/lms/curadoria/service/**</include>
+                                <include>br/edu/ifsp/lms/correcao/service/**</include>
+                                <include>br/edu/ifsp/lms/execucao/infrastructure/client/**</include>
                             </includes>
                             <rules>
                                 <rule>
